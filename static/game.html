@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Block Game — Query Wars</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0d1117; color: #c9d1d9; font-family: 'Courier New', monospace; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  header { background: #161b22; border-bottom: 1px solid #30363d; padding: 12px 24px; display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+  header a { color: #484f58; text-decoration: none; font-size: 12px; }
+  header a:hover { color: #3fb950; }
+  header h1 { font-size: 14px; color: #3fb950; }
+  #progress { margin-left: auto; font-size: 11px; color: #484f58; }
+  #score { font-size: 11px; color: #3fb950; }
+
+  .game-layout { flex: 1; display: grid; grid-template-columns: 1fr 380px; overflow: hidden; }
+
+  /* ── Left: question + build area ── */
+  .left { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid #30363d; }
+
+  .question-panel {
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+    padding: 20px 24px;
+    flex-shrink: 0;
+  }
+  .difficulty {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .difficulty.beginner   { color: #3fb950; }
+  .difficulty.intermediate { color: #d29922; }
+  .difficulty.advanced   { color: #f85149; }
+
+  .question-text { font-size: 14px; color: #e6edf3; line-height: 1.7; margin-bottom: 12px; }
+  .question-hint { font-size: 11px; color: #484f58; font-style: italic; }
+
+  /* ── Build zone ── */
+  .build-zone {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .build-label {
+    padding: 10px 24px;
+    font-size: 10px;
+    color: #484f58;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border-bottom: 1px solid #21262d;
+    flex-shrink: 0;
+  }
+
+  .build-chain {
+    min-height: 64px;
+    padding: 16px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-content: flex-start;
+    border-bottom: 2px dashed #21262d;
+    flex-shrink: 0;
+    transition: background 0.2s;
+  }
+  .build-chain.drag-over { background: #0d2044; border-color: #58a6ff; }
+
+  /* ── Available blocks ── */
+  .blocks-label {
+    padding: 10px 24px;
+    font-size: 10px;
+    color: #484f58;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border-bottom: 1px solid #21262d;
+    flex-shrink: 0;
+  }
+
+  .blocks-pool {
+    flex: 1;
+    padding: 16px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-content: flex-start;
+    overflow-y: auto;
+  }
+
+  /* ── Blocks ── */
+  .block {
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: monospace;
+    cursor: grab;
+    user-select: none;
+    border: 1px solid transparent;
+    transition: transform 0.1s, opacity 0.1s;
+    white-space: nowrap;
+  }
+  .block:active { cursor: grabbing; transform: scale(1.05); }
+  .block.in-chain { cursor: pointer; }
+  .block.in-chain:hover { opacity: 0.7; }
+
+  /* Block colors by type */
+  .block.keyword  { background: #0d2044; border-color: #58a6ff; color: #58a6ff; }
+  .block.func     { background: #1a0d2e; border-color: #a371f7; color: #a371f7; }
+  .block.column   { background: #0d2a14; border-color: #3fb950; color: #3fb950; }
+  .block.value    { background: #2e1a00; border-color: #d29922; color: #d29922; }
+  .block.operator { background: #2e0d0d; border-color: #f85149; color: #f85149; }
+  .block.decoy    { background: #161b22; border-color: #30363d; color: #484f58; }
+
+  /* ── Right panel ── */
+  .right { display: flex; flex-direction: column; overflow: hidden; }
+
+  .sql-preview-panel {
+    border-bottom: 1px solid #30363d;
+    padding: 16px;
+    flex-shrink: 0;
+  }
+  .sql-preview-panel h3 { font-size: 10px; color: #484f58; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+  .sql-display {
+    background: #0d1117;
+    border: 1px solid #21262d;
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 12px;
+    color: #3fb950;
+    min-height: 60px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.8;
+  }
+
+  .action-panel { padding: 16px; display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+
+  #check-btn {
+    padding: 10px;
+    background: #238636;
+    border: none;
+    border-radius: 6px;
+    color: #fff;
+    font-family: monospace;
+    font-size: 14px;
+    cursor: pointer;
+    letter-spacing: 1px;
+  }
+  #check-btn:hover { background: #2ea043; }
+  #check-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  #clear-btn {
+    padding: 8px;
+    background: none;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    color: #8b949e;
+    font-family: monospace;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  #clear-btn:hover { border-color: #f85149; color: #f85149; }
+
+  /* ── Feedback ── */
+  .feedback {
+    margin: 0 16px;
+    padding: 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.7;
+    display: none;
+  }
+  .feedback.correct { background: #0d2a14; border: 1px solid #238636; color: #3fb950; }
+  .feedback.wrong   { background: #2e0d0d; border: 1px solid #da3633; color: #f85149; }
+
+  /* ── Results table ── */
+  .results-panel { flex: 1; overflow: auto; padding: 16px; }
+  .results-panel h3 { font-size: 10px; color: #484f58; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 11px; }
+  th { background: #161b22; color: #8b949e; padding: 6px 10px; text-align: left; border-bottom: 1px solid #30363d; }
+  td { padding: 5px 10px; border-bottom: 1px solid #21262d; color: #e6edf3; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr:hover td { background: #161b22; }
+
+  /* ── Navigation ── */
+  .nav-panel { padding: 16px; border-top: 1px solid #30363d; display: flex; gap: 10px; flex-shrink: 0; }
+  #next-btn {
+    flex: 1;
+    padding: 10px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    color: #8b949e;
+    font-family: monospace;
+    font-size: 13px;
+    cursor: pointer;
+    display: none;
+  }
+  #next-btn:hover { border-color: #3fb950; color: #3fb950; }
+
+  /* ── Win screen ── */
+  #win-screen {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.9);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    font-size: 14px;
+  }
+  #win-screen h2 { font-size: 32px; color: #3fb950; }
+</style>
+</head>
+<body>
+<!-- Schema bar -->
+<div id="schema-bar" style="
+  background:#161b22;
+  border-bottom:1px solid#21262d;
+  padding:6px 24px;
+  font-size:11px;
+  color:#484f58;
+  display:flex;
+  gap:12px;
+  align-items:center;
+  flex-wrap:wrap;
+  flex-shrink:0;
+">
+  <span style="color:#8b949e">chat_messages:</span>
+  <span id="schema-cols" style="color:#3fb950">loading...</span>
+</div>
+<script>
+  fetch('/api/columns').then(r=>r.json()).then(d=>{
+    document.getElementById('schema-cols').textContent = d.columns.join(' · ')
+  })
+</script>
+<header>
+  <a href="/">← home</a>
+  <h1>🧩 SQL Block Game</h1>
+  <span id="progress">Question 1 / 15</span>
+  <span id="score">Score: 0</span>
+</header>
+
+<div class="game-layout">
+  <!-- Left -->
+  <div class="left">
+    <div class="question-panel">
+      <div class="difficulty" id="difficulty">BEGINNER</div>
+      <div class="question-text" id="question-text">Loading...</div>
+      <div class="question-hint" id="question-hint"></div>
+      <div id="clause-guide" style="margin-top:12px;font-size:10px;color:#30363d;line-height:2;letter-spacing:0.5px;"></div>
+    </div>
+
+    <div class="build-zone">
+      <div class="build-label">Build your query — drag blocks here (click block to remove)</div>
+      <div class="build-chain" id="build-chain"
+           ondragover="onDragOver(event)"
+           ondrop="onDrop(event)"
+           ondragleave="onDragLeave(event)">
+      </div>
+      <div class="blocks-label">Available blocks — drag into query</div>
+      <div class="blocks-pool" id="blocks-pool"></div>
+    </div>
+  </div>
+
+  <!-- Right -->
+  <div class="right">
+    <div class="sql-preview-panel">
+      <h3>Generated SQL</h3>
+      <div class="sql-display" id="sql-display">— drag blocks to build your query —</div>
+    </div>
+
+    <div class="action-panel">
+      <button id="check-btn" onclick="checkAnswer()">▶  CHECK ANSWER</button>
+      <button id="clear-btn" onclick="clearChain()">✕ clear</button>
+    </div>
+
+    <div class="feedback" id="feedback"></div>
+
+    <div class="results-panel">
+      <h3 id="results-label">Results will appear here</h3>
+      <div id="results-table"></div>
+    </div>
+
+    <div class="nav-panel">
+      <button id="next-btn" onclick="nextQuestion()">Next Question →</button>
+    </div>
+  </div>
+</div>
+
+<div id="win-screen">
+  <h2>🏆 Complete!</h2>
+  <div id="win-score"></div>
+  <button onclick="location.reload()" style="padding:10px 32px;background:#161b22;border:1px solid #30363d;border-radius:6px;color:#3fb950;font-family:monospace;font-size:13px;cursor:pointer;margin-top:8px;">Play Again</button>
+  <a href="/" style="color:#484f58;font-size:12px;text-decoration:none;">← back to home</a>
+</div>
+
+<script>
+const QUESTIONS = [
+  {
+    id: 1, difficulty: "beginner",
+    text: "Find the top 10 most active chatters by message count. Show their username and message count, ordered from most to least.",
+    hint: "COUNT messages and GROUP by username.",
+    answer: "SELECT username, COUNT(*) AS msg_count FROM chat_messages GROUP BY username ORDER BY msg_count DESC LIMIT 10",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"username",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"GROUP BY",type:"keyword"},
+      {text:"username",type:"column"},{text:"ORDER BY",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"DESC",type:"keyword"},
+      {text:"LIMIT",type:"keyword"},{text:"10",type:"value"},
+    ]
+  },
+  {
+    id: 2, difficulty: "beginner",
+    text: "Count how many unique chatters exist in the entire database.",
+    hint: "DISTINCT removes duplicates before counting.",
+    answer: "SELECT COUNT(DISTINCT username) AS unique_chatters FROM chat_messages",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"COUNT(DISTINCT username)",type:"func"},
+      {text:"AS",type:"keyword"},{text:"unique_chatters",type:"value"},
+      {text:"FROM",type:"keyword"},{text:"chat_messages",type:"column"},
+    ]
+  },
+  {
+    id: 3, difficulty: "beginner",
+    text: "Find the 5 longest messages by character length. Show username, message, and its length.",
+    hint: "LENGTH() returns the number of characters in a string.",
+    answer: "SELECT username, message, LENGTH(message) AS msg_length FROM chat_messages ORDER BY msg_length DESC LIMIT 5",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"username",type:"column"},
+      {text:"message",type:"column"},{text:"LENGTH(message)",type:"func"},
+      {text:"AS",type:"keyword"},{text:"msg_length",type:"value"},
+      {text:"FROM",type:"keyword"},{text:"chat_messages",type:"column"},
+      {text:"ORDER BY",type:"keyword"},{text:"msg_length",type:"value"},
+      {text:"DESC",type:"keyword"},{text:"LIMIT",type:"keyword"},
+      {text:"5",type:"value"},
+    ]
+  },
+  {
+    id: 4, difficulty: "beginner",
+    text: "Count how many messages came from subscribers vs non-subscribers.",
+    hint: "GROUP BY is_subscriber splits into two groups: 0 and 1.",
+    answer: "SELECT is_subscriber, COUNT(*) AS msg_count FROM chat_messages GROUP BY is_subscriber",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"is_subscriber",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"GROUP BY",type:"keyword"},
+      {text:"is_subscriber",type:"column"},
+    ]
+  },
+  {
+    id: 5, difficulty: "beginner",
+    text: "Find the top 5 most repeated messages. Show the message and how many times it appeared.",
+    hint: "GROUP BY message, then COUNT, then ORDER by count.",
+    answer: "SELECT message, COUNT(*) AS times FROM chat_messages GROUP BY message ORDER BY times DESC LIMIT 5",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"message",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"times",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"GROUP BY",type:"keyword"},
+      {text:"message",type:"column"},{text:"ORDER BY",type:"keyword"},
+      {text:"times",type:"value"},{text:"DESC",type:"keyword"},
+      {text:"LIMIT",type:"keyword"},{text:"5",type:"value"},
+    ]
+  },
+  {
+    id: 6, difficulty: "intermediate",
+    text: "Find each VOD's total message count, ordered from most to least active stream.",
+    hint: "GROUP BY vod_id to aggregate per stream.",
+    answer: "SELECT vod_id, COUNT(*) AS msg_count FROM chat_messages GROUP BY vod_id ORDER BY msg_count DESC",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"vod_id",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"GROUP BY",type:"keyword"},
+      {text:"vod_id",type:"column"},{text:"ORDER BY",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"DESC",type:"keyword"},
+    ]
+  },
+  {
+    id: 7, difficulty: "intermediate",
+    text: "Find subscribers who sent more than 50 messages. Show username and message count.",
+    hint: "Filter with WHERE first, then use HAVING to filter after grouping.",
+    answer: "SELECT username, COUNT(*) AS msg_count FROM chat_messages WHERE is_subscriber = 1 GROUP BY username HAVING msg_count > 50 ORDER BY msg_count DESC",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"username",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"WHERE",type:"keyword"},
+      {text:"is_subscriber",type:"column"},{text:"=",type:"operator"},
+      {text:"1",type:"value"},{text:"GROUP BY",type:"keyword"},
+      {text:"username",type:"column"},{text:"HAVING",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:">",type:"operator"},
+      {text:"50",type:"value"},{text:"ORDER BY",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"DESC",type:"keyword"},
+    ]
+  },
+  {
+    id: 8, difficulty: "intermediate",
+    text: "For each VOD, count unique chatters. Show vod_id and unique chatter count, ordered by most unique chatters.",
+    hint: "COUNT(DISTINCT username) counts unique values only.",
+    answer: "SELECT vod_id, COUNT(DISTINCT username) AS unique_chatters FROM chat_messages GROUP BY vod_id ORDER BY unique_chatters DESC",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"vod_id",type:"column"},
+      {text:"COUNT(DISTINCT username)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"unique_chatters",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"GROUP BY",type:"keyword"},
+      {text:"vod_id",type:"column"},{text:"ORDER BY",type:"keyword"},
+      {text:"unique_chatters",type:"value"},{text:"DESC",type:"keyword"},
+    ]
+  },
+  {
+    id: 9, difficulty: "intermediate",
+    text: "Find average message length per user, only for users who sent at least 20 messages. Order by average length descending, limit 10.",
+    hint: "AVG(LENGTH(message)) calculates average length. HAVING filters after grouping.",
+    answer: "SELECT username, AVG(LENGTH(message)) AS avg_length, COUNT(*) AS msg_count FROM chat_messages GROUP BY username HAVING msg_count >= 20 ORDER BY avg_length DESC LIMIT 10",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"username",type:"column"},
+      {text:"AVG(LENGTH(message))",type:"func"},{text:"AS",type:"keyword"},
+      {text:"avg_length",type:"value"},{text:"COUNT(*)",type:"func"},
+      {text:"AS",type:"keyword"},{text:"msg_count",type:"value"},
+      {text:"FROM",type:"keyword"},{text:"chat_messages",type:"column"},
+      {text:"GROUP BY",type:"keyword"},{text:"username",type:"column"},
+      {text:"HAVING",type:"keyword"},{text:"msg_count",type:"value"},
+      {text:">=",type:"operator"},{text:"20",type:"value"},
+      {text:"ORDER BY",type:"keyword"},{text:"avg_length",type:"value"},
+      {text:"DESC",type:"keyword"},{text:"LIMIT",type:"keyword"},
+      {text:"10",type:"value"},
+    ]
+  },
+  {
+    id: 10, difficulty: "intermediate",
+    text: "Find users who appeared in more than 3 different VODs (loyal viewers across streams).",
+    hint: "COUNT(DISTINCT vod_id) tells you how many streams each user appeared in.",
+    answer: "SELECT username, COUNT(DISTINCT vod_id) AS vod_count FROM chat_messages GROUP BY username HAVING vod_count > 3 ORDER BY vod_count DESC",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"username",type:"column"},
+      {text:"COUNT(DISTINCT vod_id)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"vod_count",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"GROUP BY",type:"keyword"},
+      {text:"username",type:"column"},{text:"HAVING",type:"keyword"},
+      {text:"vod_count",type:"value"},{text:">",type:"operator"},
+      {text:"3",type:"value"},{text:"ORDER BY",type:"keyword"},
+      {text:"vod_count",type:"value"},{text:"DESC",type:"keyword"},
+    ]
+  },
+  {
+    id: 11, difficulty: "advanced",
+    text: "Using a CTE, find all chatters whose message count is above the average. Show username and their count.",
+    hint: "WITH cte AS (subquery) names a subquery. Calculate average in the CTE, compare in the main query.",
+    answer: "WITH avg_msgs AS (SELECT AVG(msg_count) AS avg FROM (SELECT COUNT(*) AS msg_count FROM chat_messages GROUP BY username) t) SELECT username, COUNT(*) AS msg_count FROM chat_messages GROUP BY username HAVING msg_count > (SELECT avg FROM avg_msgs) ORDER BY msg_count DESC",
+    blocks: [
+      {text:"WITH",type:"keyword"},{text:"avg_msgs",type:"value"},
+      {text:"AS",type:"keyword"},{text:"(SELECT AVG(msg_count) AS avg FROM (SELECT COUNT(*) AS msg_count FROM chat_messages GROUP BY username) t)",type:"func"},
+      {text:"SELECT",type:"keyword"},{text:"username",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"chat_messages",type:"column"},{text:"GROUP BY",type:"keyword"},
+      {text:"username",type:"column"},{text:"HAVING",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:">",type:"operator"},
+      {text:"(SELECT avg FROM avg_msgs)",type:"func"},
+      {text:"ORDER BY",type:"keyword"},{text:"msg_count",type:"value"},
+      {text:"DESC",type:"keyword"},
+    ]
+  },
+  {
+    id: 12, difficulty: "advanced",
+    text: "Rank all chatters by message count using RANK(). Show username, message count, and their rank. Limit 20.",
+    hint: "RANK() OVER (ORDER BY COUNT(*) DESC) assigns a rank. Window functions work alongside GROUP BY.",
+    answer: "SELECT username, COUNT(*) AS msg_count, RANK() OVER (ORDER BY COUNT(*) DESC) AS rnk FROM chat_messages GROUP BY username ORDER BY rnk LIMIT 20",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"username",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"RANK()",type:"func"},
+      {text:"OVER",type:"keyword"},{text:"(ORDER BY COUNT(*) DESC)",type:"func"},
+      {text:"AS",type:"keyword"},{text:"rnk",type:"value"},
+      {text:"FROM",type:"keyword"},{text:"chat_messages",type:"column"},
+      {text:"GROUP BY",type:"keyword"},{text:"username",type:"column"},
+      {text:"ORDER BY",type:"keyword"},{text:"rnk",type:"value"},
+      {text:"LIMIT",type:"keyword"},{text:"20",type:"value"},
+    ]
+  },
+  {
+    id: 13, difficulty: "advanced",
+    text: "For each VOD, find the #1 most active chatter using ROW_NUMBER() partitioned by vod_id.",
+    hint: "PARTITION BY vod_id resets row number per VOD. Wrap in subquery and filter WHERE rn = 1.",
+    answer: "SELECT vod_id, username, msg_count FROM (SELECT vod_id, username, COUNT(*) AS msg_count, ROW_NUMBER() OVER (PARTITION BY vod_id ORDER BY COUNT(*) DESC) AS rn FROM chat_messages GROUP BY vod_id, username) t WHERE rn = 1 ORDER BY msg_count DESC",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"vod_id",type:"column"},
+      {text:"username",type:"column"},{text:"msg_count",type:"value"},
+      {text:"FROM",type:"keyword"},
+      {text:"(SELECT vod_id, username, COUNT(*) AS msg_count, ROW_NUMBER() OVER (PARTITION BY vod_id ORDER BY COUNT(*) DESC) AS rn FROM chat_messages GROUP BY vod_id, username)",type:"func"},
+      {text:"t",type:"value"},{text:"WHERE",type:"keyword"},
+      {text:"rn",type:"value"},{text:"=",type:"operator"},
+      {text:"1",type:"value"},{text:"ORDER BY",type:"keyword"},
+      {text:"msg_count",type:"value"},{text:"DESC",type:"keyword"},
+    ]
+  },
+  {
+    id: 14, difficulty: "advanced",
+    text: "Calculate what % of each VOD's messages came from subscribers. Show vod_id, total, sub messages, and sub % rounded to 1 decimal.",
+    hint: "SUM(is_subscriber) counts subscriber messages since is_subscriber is 1 or 0.",
+    answer: "SELECT vod_id, COUNT(*) AS total_msgs, SUM(is_subscriber) AS sub_msgs, ROUND(SUM(is_subscriber) / COUNT(*) * 100, 1) AS sub_pct FROM chat_messages GROUP BY vod_id ORDER BY sub_pct DESC",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"vod_id",type:"column"},
+      {text:"COUNT(*)",type:"func"},{text:"AS",type:"keyword"},
+      {text:"total_msgs",type:"value"},{text:"SUM(is_subscriber)",type:"func"},
+      {text:"AS",type:"keyword"},{text:"sub_msgs",type:"value"},
+      {text:"ROUND(SUM(is_subscriber) / COUNT(*) * 100, 1)",type:"func"},
+      {text:"AS",type:"keyword"},{text:"sub_pct",type:"value"},
+      {text:"FROM",type:"keyword"},{text:"chat_messages",type:"column"},
+      {text:"GROUP BY",type:"keyword"},{text:"vod_id",type:"column"},
+      {text:"ORDER BY",type:"keyword"},{text:"sub_pct",type:"value"},
+      {text:"DESC",type:"keyword"},
+    ]
+  },
+  {
+    id: 15, difficulty: "advanced",
+    text: "Find the top 3 chatters per VOD using ROW_NUMBER(). Show vod_id, username, message count, and rank.",
+    hint: "Use ROW_NUMBER() OVER (PARTITION BY vod_id ...) in a subquery, then filter WHERE rn <= 3.",
+    answer: "SELECT vod_id, username, msg_count, rn AS rank FROM (SELECT vod_id, username, COUNT(*) AS msg_count, ROW_NUMBER() OVER (PARTITION BY vod_id ORDER BY COUNT(*) DESC) AS rn FROM chat_messages GROUP BY vod_id, username) t WHERE rn <= 3 ORDER BY vod_id, rn",
+    blocks: [
+      {text:"SELECT",type:"keyword"},{text:"vod_id",type:"column"},
+      {text:"username",type:"column"},{text:"msg_count",type:"value"},
+      {text:"rn",type:"value"},{text:"AS",type:"keyword"},
+      {text:"rank",type:"value"},{text:"FROM",type:"keyword"},
+      {text:"(SELECT vod_id, username, COUNT(*) AS msg_count, ROW_NUMBER() OVER (PARTITION BY vod_id ORDER BY COUNT(*) DESC) AS rn FROM chat_messages GROUP BY vod_id, username)",type:"func"},
+      {text:"t",type:"value"},{text:"WHERE",type:"keyword"},
+      {text:"rn",type:"value"},{text:"<=",type:"operator"},
+      {text:"3",type:"value"},{text:"ORDER BY",type:"keyword"},
+      {text:"vod_id",type:"column"},{text:"rn",type:"value"},
+    ]
+  },
+]
+
+// ═══════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════
+
+let currentQ  = 0
+let score     = 0
+let chain     = []      // [{text, type, id}] blocks in answer zone
+let pool      = []      // [{text, type, id, used}] available blocks
+let dragSrc   = null    // {from: 'pool'|'chain', id}
+let dragOverIdx = null  // index in chain being hovered
+
+// ═══════════════════════════════════════════
+// INIT QUESTION
+// ═══════════════════════════════════════════
+
+function renderQuestion() {
+  const q = QUESTIONS[currentQ]
+
+  document.getElementById('progress').textContent   = `Question ${currentQ + 1} / ${QUESTIONS.length}`
+  document.getElementById('score').textContent      = `Score: ${score}`
+  document.getElementById('difficulty').textContent = q.difficulty.toUpperCase()
+  document.getElementById('difficulty').className   = `difficulty ${q.difficulty}`
+  document.getElementById('question-text').textContent = q.text
+  document.getElementById('question-hint').textContent = `💡 ${q.hint}`
+  // Show clause structure guide
+  const guides = {
+    beginner: 'Structure: SELECT [cols] FROM [table] WHERE [condition] GROUP BY [col] ORDER BY [col] LIMIT [n]',
+    intermediate: 'Structure: SELECT [cols] FROM [table] WHERE [condition] GROUP BY [col] HAVING [condition] ORDER BY [col]',
+    advanced: 'Structure: WITH [name] AS ([subquery]) SELECT [cols] FROM [table/subquery] WHERE [condition] GROUP BY [col]'
+  }
+  document.getElementById('clause-guide').textContent = guides[q.difficulty]
+
+  // Give each block a unique id
+  pool = q.blocks.map((b, i) => ({ ...b, id: i, used: false }))
+  // Shuffle pool
+  pool.sort(() => Math.random() - 0.5)
+  chain = []
+
+  render()
+  document.getElementById('feedback').style.display  = 'none'
+  document.getElementById('next-btn').style.display   = 'none'
+  document.getElementById('check-btn').disabled       = false
+  document.getElementById('results-label').textContent = 'Results will appear here'
+  document.getElementById('results-table').innerHTML   = ''
+  document.getElementById('sql-display').textContent   = '— drag blocks to build your query —'
+}
+
+// ═══════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════
+
+function render() {
+  renderPool()
+  renderChain()
+  updateSQL()
+}
+
+function renderPool() {
+  const el = document.getElementById('blocks-pool')
+  el.innerHTML = ''
+  for (const block of pool) {
+    if (block.used) continue
+    const div = document.createElement('div')
+    div.className = `block ${block.type}`
+    div.textContent = block.text
+    div.draggable = true
+    div.dataset.id = block.id
+    div.dataset.from = 'pool'
+
+    div.addEventListener('dragstart', e => {
+      dragSrc = { from: 'pool', id: block.id }
+      e.dataTransfer.effectAllowed = 'move'
+    })
+
+    // Click to add to end of chain
+    div.addEventListener('click', () => {
+      pool.find(b => b.id === block.id).used = true
+      chain.push({ ...block })
+      render()
+    })
+
+    el.appendChild(div)
+  }
+}
+
+function renderChain() {
+  const el = document.getElementById('build-chain')
+  el.innerHTML = ''
+
+  if (chain.length === 0) {
+    el.innerHTML = '<span style="color:#30363d;font-size:12px;align-self:center;">drag blocks here — click a block to add it</span>'
+    return
+  }
+
+  chain.forEach((block, idx) => {
+    // Drop zone before each block
+    const dropZone = document.createElement('div')
+    dropZone.className = 'drop-slot'
+    dropZone.dataset.idx = idx
+    dropZone.style.cssText = 'width:16px;min-height:48px;border-radius:4px;transition:all 0.15s;flex-shrink:0;cursor:col-resize;'
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault()
+      dropZone.style.width = '40px'
+      dropZone.style.background = '#58a6ff44'
+      dragOverIdx = idx
+    })
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.style.width = '8px'
+      dropZone.style.background = ''
+    })
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault()
+      dropZone.style.width = '8px'
+      dropZone.style.background = ''
+      handleDrop(idx)
+    })
+    el.appendChild(dropZone)
+
+    // The block itself
+    const div = document.createElement('div')
+    div.className = `block ${block.type} in-chain`
+    div.textContent = block.text
+    div.draggable = true
+    div.dataset.id = block.id
+    div.dataset.from = 'chain'
+    div.dataset.idx = idx
+
+    div.addEventListener('dragstart', e => {
+      dragSrc = { from: 'chain', id: block.id, idx }
+      e.dataTransfer.effectAllowed = 'move'
+    })
+
+    // Click to remove — return to pool
+    div.addEventListener('click', () => {
+      chain.splice(idx, 1)
+      pool.find(b => b.id === block.id).used = false
+      render()
+    })
+
+    // Tooltip
+    div.title = 'Click to remove'
+
+    el.appendChild(div)
+  })
+
+  // Final drop zone after last block
+  const finalDrop = document.createElement('div')
+  finalDrop.style.cssText = 'width:8px;min-height:40px;border-radius:4px;transition:all 0.1s;flex-shrink:0;'
+  finalDrop.addEventListener('dragover', e => {
+    e.preventDefault()
+    finalDrop.style.width = '24px'
+    finalDrop.style.background = '#58a6ff33'
+    dragOverIdx = chain.length
+  })
+  finalDrop.addEventListener('dragleave', () => {
+    finalDrop.style.width = '8px'
+    finalDrop.style.background = ''
+  })
+  finalDrop.addEventListener('drop', e => {
+    e.preventDefault()
+    finalDrop.style.width = '8px'
+    finalDrop.style.background = ''
+    handleDrop(chain.length)
+  })
+  el.appendChild(finalDrop)
+}
+
+function handleDrop(targetIdx) {
+  if (!dragSrc) return
+
+  if (dragSrc.from === 'pool') {
+    // Insert from pool at position
+    const block = pool.find(b => b.id === dragSrc.id)
+    if (!block || block.used) return
+    block.used = true
+    chain.splice(targetIdx, 0, { ...block })
+
+  } else if (dragSrc.from === 'chain') {
+    // Reorder within chain
+    const fromIdx = dragSrc.idx
+    if (fromIdx === targetIdx || fromIdx === targetIdx - 1) return
+    const [moved] = chain.splice(fromIdx, 1)
+    const insertAt = fromIdx < targetIdx ? targetIdx - 1 : targetIdx
+    chain.splice(insertAt, 0, moved)
+  }
+
+  dragSrc = null
+  render()
+}
+
+function buildSQL() {
+  if (chain.length === 0) return ''
+
+  const CLAUSE_STARTERS = new Set([
+    'SELECT','FROM','WHERE','GROUP BY','HAVING','ORDER BY','LIMIT',
+    'WITH','JOIN','ON','UNION','OVER'
+  ])
+  const COMMA_TYPES = new Set(['column','func','value'])
+
+  let parts = []
+  let inSelect = false
+  let prevType = null
+  let prevText = null
+
+  for (let i = 0; i < chain.length; i++) {
+    const block = chain[i]
+    const upper = block.text.toUpperCase()
+
+    if (upper === 'SELECT') inSelect = true
+    else if (CLAUSE_STARTERS.has(upper) && upper !== 'AS') inSelect = false
+
+    // Auto-comma in SELECT between col/func/value blocks (but not after AS)
+    if (
+      inSelect &&
+      prevType && COMMA_TYPES.has(prevType) &&
+      COMMA_TYPES.has(block.type) &&
+      upper !== 'AS' &&
+      prevText?.toUpperCase() !== 'AS'
+    ) {
+      parts[parts.length - 1] += ','
+    }
+
+    parts.push(block.text)
+    prevType = block.type
+    prevText = block.text
+  }
+
+  return parts.join(' ')
+}
+
+function updateSQL() {
+  const sql = buildSQL()
+  const CLAUSE_STARTERS = new Set([
+    'SELECT','FROM','WHERE','GROUP BY','HAVING','ORDER BY','LIMIT','WITH','JOIN','ON'
+  ])
+  // Format with newlines for display
+  const lines = []
+  let current = []
+  sql.split(' ').forEach(word => {
+    if (CLAUSE_STARTERS.has(word.toUpperCase()) && current.length > 0) {
+      lines.push(current.join(' '))
+      current = []
+    }
+    current.push(word)
+  })
+  if (current.length) lines.push(current.join(' '))
+
+  document.getElementById('sql-display').textContent =
+    sql ? lines.join('\n') : '— drag blocks to build your query —'
+}
+
+// ═══════════════════════════════════════════
+// DRAG OVER BUILD ZONE (from pool, append)
+// ═══════════════════════════════════════════
+
+document.getElementById('build-chain').addEventListener('dragover', e => {
+  e.preventDefault()
+  document.getElementById('build-chain').classList.add('drag-over')
+})
+document.getElementById('build-chain').addEventListener('dragleave', e => {
+  if (!e.currentTarget.contains(e.relatedTarget)) {
+    document.getElementById('build-chain').classList.remove('drag-over')
+  }
+})
+document.getElementById('build-chain').addEventListener('drop', e => {
+  document.getElementById('build-chain').classList.remove('drag-over')
+  // Only handle if dropped on the zone itself, not a slot
+  if (e.target === document.getElementById('build-chain') || e.target.tagName === 'SPAN') {
+    handleDrop(chain.length)
+  }
+})
+
+// ═══════════════════════════════════════════
+// CHECK ANSWER
+// ═══════════════════════════════════════════
+
+function normalizeSQL(sql) {
+  return sql.replace(/\s+/g, ' ').trim().toUpperCase()
+}
+
+async function checkAnswer() {
+  if (chain.length === 0) return
+
+  const builtSQL = buildSQL()
+  const correctSQL = QUESTIONS[currentQ].answer
+
+  const fb = document.getElementById('feedback')
+
+  // Run player's query
+  const res  = await fetch('/api/check', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ sql: builtSQL })
+  })
+  const data = await res.json()
+
+  if (data.error) {
+    fb.className = 'feedback wrong'
+    fb.style.display = 'block'
+    fb.innerHTML = `❌ SQL Error: ${data.error}<br><br>
+      <span style="color:#484f58;font-size:11px">Your SQL:</span><br>
+      <span style="color:#d29922;font-size:11px">${builtSQL}</span>`
+    return
+  }
+
+  // Run correct query too
+  const res2  = await fetch('/api/check', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ sql: correctSQL })
+  })
+  const data2 = await res2.json()
+
+  // Compare results — same row count and same first column values = correct
+  const playerRows  = JSON.stringify(data.rows?.map(r => r[0])?.slice(0,20))
+  const correctRows = JSON.stringify(data2.rows?.map(r => r[0])?.slice(0,20))
+  const isCorrect   = playerRows === correctRows && data.count === data2.count
+
+  if (isCorrect) {
+    score++
+    document.getElementById('score').textContent = `Score: ${score}`
+    fb.className = 'feedback correct'
+    fb.style.display = 'block'
+    fb.textContent = `✅ Correct! Your query returned ${data.count} rows matching the expected answer.`
+  } else {
+    fb.className = 'feedback wrong'
+    fb.style.display = 'block'
+    fb.innerHTML = `❌ Not quite — your query ran but returned different results.<br><br>` +
+      `<span style="color:#484f58">Expected answer:</span><br>` +
+      `<span style="color:#d29922;font-size:11px">${correctSQL}</span>`
+  }
+
+  // Show results table
+  if (data.rows?.length) {
+    document.getElementById('results-label').textContent = `Your results (${data.count} rows)`
+    let html = '<table><thead><tr>'
+    for (const col of data.columns) html += `<th>${col}</th>`
+    html += '</tr></thead><tbody>'
+    for (const row of data.rows.slice(0, 20)) {
+      html += '<tr>'
+      for (const cell of row) html += `<td title="${cell ?? ''}">${cell ?? 'NULL'}</td>`
+      html += '</tr>'
+    }
+    html += '</tbody></table>'
+    document.getElementById('results-table').innerHTML = html
+  }
+
+  document.getElementById('check-btn').disabled     = true
+  document.getElementById('next-btn').style.display = 'block'
+}
+
+function clearChain() {
+  chain.forEach(b => {
+    const poolBlock = pool.find(p => p.id === b.id)
+    if (poolBlock) poolBlock.used = false
+  })
+  chain = []
+  render()
+}
+
+function nextQuestion() {
+  currentQ++
+  if (currentQ >= QUESTIONS.length) {
+    document.getElementById('win-score').textContent = `You scored ${score} / ${QUESTIONS.length}`
+    document.getElementById('win-screen').style.display = 'flex'
+    return
+  }
+  renderQuestion()
+}
+
+renderQuestion()
+</script>
+</body>
+</html>

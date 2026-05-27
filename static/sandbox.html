@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SQL Sandbox — Query Wars</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0d1117; color: #c9d1d9; font-family: 'Courier New', monospace; height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  header a { color: #484f58; text-decoration: none; font-size: 12px; }
+  header a:hover { color: #58a6ff; }
+  header h1 { font-size: 14px; color: #58a6ff; }
+
+  .main { flex: 1; display: grid; grid-template-rows: auto 1fr; gap: 0; overflow: hidden; }
+
+  .editor-area {
+    padding: 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border-bottom: 1px solid #30363d;
+  }
+
+  .schema-hint {
+    font-size: 11px;
+    color: #484f58;
+    background: #161b22;
+    border: 1px solid #21262d;
+    border-radius: 6px;
+    padding: 8px 12px;
+    line-height: 1.8;
+  }
+  .schema-hint span { color: #58a6ff; }
+  .schema-hint em { color: #3fb950; font-style: normal; }
+
+  textarea {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    color: #e6edf3;
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    padding: 12px;
+    resize: vertical;
+    min-height: 120px;
+    outline: none;
+  }
+  textarea:focus { border-color: #58a6ff; }
+
+  .toolbar { display: flex; gap: 12px; align-items: center; }
+
+  #run-btn {
+    padding: 8px 24px;
+    background: #238636;
+    border: none;
+    border-radius: 6px;
+    color: #fff;
+    font-family: monospace;
+    font-size: 13px;
+    cursor: pointer;
+    letter-spacing: 1px;
+  }
+  #run-btn:hover { background: #2ea043; }
+
+  .examples {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ex-btn {
+    font-size: 10px;
+    padding: 3px 8px;
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
+  }
+  .ex-btn:hover { border-color: #58a6ff; color: #58a6ff; }
+
+  .results-area { overflow: auto; padding: 16px 24px; }
+
+  #meta { font-size: 11px; color: #484f58; margin-bottom: 12px; }
+  #error { color: #f85149; font-size: 12px; margin-bottom: 12px; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th { background: #161b22; color: #8b949e; padding: 8px 12px; text-align: left; border-bottom: 1px solid #30363d; position: sticky; top: 0; }
+  td { padding: 6px 12px; border-bottom: 1px solid #21262d; color: #e6edf3; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr:hover td { background: #161b22; }
+</style>
+</head>
+<body>
+<!-- Schema bar -->
+<div id="schema-bar" style="
+  background:#161b22;
+  border-bottom:1px solid#21262d;
+  padding:6px 24px;
+  font-size:11px;
+  color:#484f58;
+  display:flex;
+  gap:12px;
+  align-items:center;
+  flex-wrap:wrap;
+  flex-shrink:0;
+">
+  <span style="color:#8b949e">chat_messages:</span>
+  <span id="schema-cols" style="color:#3fb950">loading...</span>
+</div>
+<script>
+  fetch('/api/columns').then(r=>r.json()).then(d=>{
+    document.getElementById('schema-cols').textContent = d.columns.join(' · ')
+  })
+</script>
+<header>
+  <a href="/">← home</a>
+  <h1>⌨️ SQL Sandbox</h1>
+</header>
+
+<div class="main">
+  <div class="editor-area">
+    <div class="schema-hint">
+      Table: <span>chat_messages</span> —
+      <em>id</em>, <em>received_at</em>, <em>username</em>, <em>message</em>,
+      <em>is_subscriber</em>, <em>is_moderator</em>, <em>channel</em>, <em>vod_id</em>
+      &nbsp;|&nbsp; ~248k rows
+    </div>
+
+    <textarea id="sql" placeholder="SELECT * FROM chat_messages LIMIT 10;">SELECT * FROM chat_messages LIMIT 10;</textarea>
+
+    <div class="toolbar">
+      <button id="run-btn" onclick="runQuery()">▶  RUN</button>
+      <div class="examples">
+        <button class="ex-btn" onclick="setQuery('SELECT * FROM chat_messages LIMIT 10')">sample rows</button>
+        <button class="ex-btn" onclick="setQuery('SELECT username, COUNT(*) as msgs\nFROM chat_messages\nGROUP BY username\nORDER BY msgs DESC\nLIMIT 10')">top chatters</button>
+        <button class="ex-btn" onclick="setQuery('SELECT vod_id, COUNT(*) as msgs\nFROM chat_messages\nGROUP BY vod_id\nORDER BY msgs DESC')">msgs per VOD</button>
+        <button class="ex-btn" onclick="setQuery('SELECT message, COUNT(*) as times\nFROM chat_messages\nGROUP BY message\nORDER BY times DESC\nLIMIT 10')">top messages</button>
+        <button class="ex-btn" onclick="setQuery('SELECT username,\n  COUNT(*) as msgs,\n  ROUND(AVG(LENGTH(message)),1) as avg_len\nFROM chat_messages\nWHERE is_subscriber = 1\nGROUP BY username\nORDER BY msgs DESC\nLIMIT 10')">sub chatters</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="results-area">
+    <div id="error"></div>
+    <div id="meta"></div>
+    <div id="results"></div>
+  </div>
+</div>
+
+<script>
+  function setQuery(sql) {
+    document.getElementById('sql').value = sql
+  }
+
+  async function runQuery() {
+    const sql = document.getElementById('sql').value.trim()
+    if (!sql) return
+
+    document.getElementById('error').textContent = ''
+    document.getElementById('meta').textContent = 'Running...'
+    document.getElementById('results').innerHTML = ''
+
+    const res  = await fetch('/api/run', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ sql })
+    })
+    const data = await res.json()
+
+    if (data.error) {
+      document.getElementById('error').textContent = '❌ ' + data.error
+      document.getElementById('meta').textContent = ''
+      return
+    }
+
+    document.getElementById('meta').textContent =
+      `${data.count} rows returned`
+
+    if (!data.rows.length) {
+      document.getElementById('results').innerHTML = '<div style="color:#484f58;font-size:12px;">No results.</div>'
+      return
+    }
+
+    let html = '<table><thead><tr>'
+    for (const col of data.columns) html += `<th>${col}</th>`
+    html += '</tr></thead><tbody>'
+    for (const row of data.rows) {
+      html += '<tr>'
+      for (const cell of row) html += `<td title="${cell ?? ''}">${cell ?? 'NULL'}</td>`
+      html += '</tr>'
+    }
+    html += '</tbody></table>'
+    document.getElementById('results').innerHTML = html
+  }
+
+  // Ctrl+Enter to run
+  document.getElementById('sql').addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runQuery()
+  })
+</script>
+</body>
+</html>

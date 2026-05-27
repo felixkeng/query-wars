@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Query Wars</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0d1117;
+    color: #c9d1d9;
+    font-family: 'Courier New', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 48px;
+  }
+  h1 { font-size: 32px; color: #58a6ff; letter-spacing: 6px; }
+  h1 span { color: #f85149; }
+  .subtitle { color: #484f58; font-size: 12px; letter-spacing: 2px; margin-top: -40px; }
+  .cards {
+    display: flex;
+    gap: 24px;
+  }
+  .card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 12px;
+    padding: 32px 28px;
+    width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    text-decoration: none;
+    color: inherit;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+  .card:hover { transform: translateY(-4px); }
+  .card.game   { border-color: #238636; }
+  .card.sandbox{ border-color: #58a6ff; }
+  .card.explorer{ border-color: #a371f7; }
+  .card:hover.game    { background: #0d2a14; }
+  .card:hover.sandbox { background: #0d2044; }
+  .card:hover.explorer{ background: #1a0d2e; }
+  .card .icon  { font-size: 32px; }
+  .card .name  { font-size: 15px; font-weight: bold; }
+  .card.game .name    { color: #3fb950; }
+  .card.sandbox .name { color: #58a6ff; }
+  .card.explorer .name{ color: #a371f7; }
+  .card .desc  { font-size: 11px; color: #484f58; line-height: 1.7; }
+  .card .tag   { font-size: 10px; padding: 2px 8px; border-radius: 10px;
+                 background: #21262d; color: #8b949e; width: fit-content; }
+  .dataset {
+    font-size: 11px;
+    color: #484f58;
+    border-top: 1px solid #21262d;
+    padding-top: 16px;
+    text-align: center;
+  }
+  .dataset span { color: #8b949e; }
+</style>
+</head>
+<body>
+
+<h1>Query <span>Wars</span></h1>
+<p class="subtitle">Learn SQL through Vedal's chat data</p>
+
+<div class="cards">
+  <a href="/game" class="card game">
+    <div class="icon">🧩</div>
+    <div class="name">Block Game</div>
+    <div class="desc">Drag SQL blocks to answer questions. Beginner to advanced.</div>
+    <div class="tag">15 questions</div>
+  </a>
+
+  <a href="/sandbox" class="card sandbox">
+    <div class="icon">⌨️</div>
+    <div class="name">SQL Sandbox</div>
+    <div class="desc">Write and run any SELECT query against the real dataset.</div>
+    <div class="tag">free explore</div>
+  </a>
+
+  <a href="/explorer" class="card explorer">
+    <div class="icon">📊</div>
+    <div class="name">Data Explorer</div>
+    <div class="desc">Excel-style interface. Click to filter, sort, group. See the SQL it generates.</div>
+    <div class="tag">visual + sql</div>
+  </a>
+</div>
+
+<div class="dataset">
+  Dataset: <span>vedal987 Twitch chat</span> — 248k+ messages across 7 VODs
+</div>
+
+</body>
+</html>
